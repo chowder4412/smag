@@ -15,3 +15,13 @@ __tests__/
 smtp_pass.txt
 nul
 
+# Local build artifacts, temporary caches, and lock files
+.gradle/
+**/.gradle/
+**/build/
+android/.gradle/
+android/build/
+android/app/build/
+ios/build/
+ios/Pods/
+*.lock

@@ -35,6 +35,14 @@ android/app/release.keystore
 # Junk files
 nul
 
+# Local build artifacts and caches
+.gradle/
+android/.gradle/
+android/build/
+android/app/build/
+ios/build/
+ios/Pods/
+
 # Secrets and credentials
 smtp_pass.txt
 *secret*
