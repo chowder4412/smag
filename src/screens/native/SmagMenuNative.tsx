@@ -13,7 +13,7 @@ import {
   View,
   type ScrollView as ScrollViewType
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppImage } from "@/components/AppImage";
 import { CartBadgeIcon } from "@/components/CartBadgeIcon";
@@ -56,6 +56,7 @@ const ALL_SECTIONS: MenuSection[] = [
 
 export function SmagMenuNative() {
   const router = useAppRouter();
+  const insets = useSafeAreaInsets();
   const isOnline = useNetworkStatus();
   const cartCount = useCartCount();
   const scrollRef = useRef<ScrollViewType | null>(null);
@@ -256,13 +257,13 @@ export function SmagMenuNative() {
       </ScrollView>
 
       {cartCount > 0 ? (
-        <View style={styles.cartBar}>
+        <View style={[styles.cartBar, { bottom: Math.max(14, insets.bottom + 8) }]}>
           <View>
             <Text style={styles.cartBarTitle}>{cartCount} item{cartCount === 1 ? "" : "s"} in cart</Text>
             <Text style={styles.cartBarTotal}>{formatNaira(cartTotal)}</Text>
           </View>
           <Pressable style={styles.cartBarBtn} onPress={() => router.push("/smag_my_cart")} accessibilityRole="button" accessibilityLabel="View cart">
-            <Text style={styles.cartBarBtnText}>View Cart</Text>
+            <Text style={styles.cartBarBtnText}>Checkout</Text>
             <MaterialIcons name="arrow-forward" size={18} color="#ffefeb" />
           </Pressable>
         </View>
@@ -334,13 +335,18 @@ function DishDetailModal({
   onAdd: () => void;
 }) {
   const dish = selectedDish?.dish;
+  const insets = useSafeAreaInsets();
 
   return (
     <Modal visible={Boolean(selectedDish)} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
       <SafeAreaView style={styles.detailSafe} edges={["top"]}>
         {dish ? (
           <View style={styles.detailShell}>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.detailContent}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={[styles.detailContent, { paddingBottom: 170 + insets.bottom }]}
+              nestedScrollEnabled={true}
+            >
               <View style={styles.detailHero}>
                 <AppImage source={{ uri: dish.image }} style={styles.detailImage} />
                 <Pressable style={styles.detailCloseBtn} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close dish details">
@@ -368,7 +374,7 @@ function DishDetailModal({
                 {groups.map((group) => (
                   <View key={group.key} style={styles.detailGroup}>
                     <Text style={styles.detailGroupTitle}>{group.label}</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled={true}>
                       <View style={styles.optionRow}>
                         {group.options.map((option) => {
                           const selected = selections[group.key] === option.value;
@@ -400,7 +406,7 @@ function DishDetailModal({
               </View>
             </ScrollView>
 
-            <View style={styles.detailFooter}>
+            <View style={[styles.detailFooter, { paddingBottom: Math.max(22, insets.bottom + 12) }]}>
               <View style={styles.qtyPill}>
                 <Pressable style={styles.qtyBtnDetail} onPress={() => onQuantityChange(-1)} accessibilityRole="button" accessibilityLabel="Decrease quantity">
                   <MaterialIcons name="remove" size={18} color="#a33800" />

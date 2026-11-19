@@ -1,7 +1,7 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Animated, Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getCurrentUser } from "@/lib/firebase/auth";
 import { AppImage } from "@/components/AppImage";
@@ -17,6 +17,7 @@ const SERVICE_FEE = 1500;
 
 export function SmagMyCartNative() {
   const router = useAppRouter();
+  const insets = useSafeAreaInsets();
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [promoCode, setPromoCode] = useState("");
@@ -40,10 +41,11 @@ export function SmagMyCartNative() {
   }, []);
 
   const summary = useMemo(() => {
+    const itemCount = cartItems.reduce((sum, i) => sum + i.quantity, 0);
     const subtotal = cartItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
     const discount = promoApplied ? promoDiscount : 0;
     const total = Math.max(0, subtotal + DELIVERY_FEE + SERVICE_FEE - discount);
-    return { subtotal, discount, total };
+    return { subtotal, discount, total, itemCount };
   }, [cartItems, promoApplied, promoDiscount]);
 
   const restaurantIds = [...new Set(cartItems.map((i) => i.restaurantId).filter(Boolean))];
@@ -75,7 +77,12 @@ export function SmagMyCartNative() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: 160 + insets.bottom }]}
+        nestedScrollEnabled={true}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.header}>
           <Pressable style={styles.iconBtn} onPress={() => router.back()}>
             <MaterialIcons name="arrow-back" size={22} color="#ff5c00" />
@@ -161,25 +168,6 @@ export function SmagMyCartNative() {
               <Row label="Total" value={`₦${summary.total.toLocaleString()}`} bold />
             </View>
 
-            <Pressable
-              style={[styles.checkoutBtn, mixedRestaurants && styles.checkoutBtnDisabled]}
-              accessibilityRole="button"
-              accessibilityLabel="Proceed to checkout"
-              accessibilityState={{ disabled: mixedRestaurants }}
-              onPress={() => {
-                if (mixedRestaurants) {
-                  Alert.alert(
-                    "Mixed Restaurants",
-                    "Your cart has items from multiple restaurants. Please keep items from one restaurant per order."
-                  );
-                  return;
-                }
-                router.push("/smag_checkout");
-              }}
-            >
-              <Text style={styles.checkoutText}>Proceed to Checkout</Text>
-              <MaterialIcons name="arrow-forward" size={18} color="#ffefeb" />
-            </Pressable>
             {mixedRestaurants && (
               <Text style={styles.mixedWarning}>
                 ⚠️ Remove items from one restaurant to continue
@@ -188,6 +176,35 @@ export function SmagMyCartNative() {
           </>
         )}
       </ScrollView>
+
+      {cartItems.length > 0 && (
+        <View style={[styles.stickyFooter, { paddingBottom: Math.max(16, insets.bottom + 8) }]}>
+          <View style={styles.stickyTotalCol}>
+            <Text style={styles.stickyTotalLabel}>Total ({summary.itemCount} item{summary.itemCount === 1 ? "" : "s"})</Text>
+            <Text style={styles.stickyTotalValue}>₦{summary.total.toLocaleString()}</Text>
+          </View>
+          <Pressable
+            style={[styles.stickyCheckoutBtn, mixedRestaurants && styles.checkoutBtnDisabled]}
+            accessibilityRole="button"
+            accessibilityLabel="Proceed to checkout"
+            accessibilityState={{ disabled: mixedRestaurants }}
+            testID="cart-proceed-checkout"
+            onPress={() => {
+              if (mixedRestaurants) {
+                Alert.alert(
+                  "Mixed Restaurants",
+                  "Your cart has items from multiple restaurants. Please keep items from one restaurant per order."
+                );
+                return;
+              }
+              router.push("/smag_checkout");
+            }}
+          >
+            <Text style={styles.checkoutText}>Proceed to Checkout</Text>
+            <MaterialIcons name="arrow-forward" size={18} color="#ffefeb" />
+          </Pressable>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -206,7 +223,7 @@ function SwipeableCartItem({
 
   const panResponder = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 8 && Math.abs(g.dy) < 20,
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 16 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
       onPanResponderMove: (_, g) => {
         if (g.dx < 0) translateX.setValue(Math.max(g.dx, -100));
       },
@@ -352,5 +369,50 @@ const styles = StyleSheet.create({
   },
   checkoutText: { color: "#ffefeb", fontSize: 17, fontWeight: "800" },
   checkoutBtnDisabled: { backgroundColor: "#a3380066" },
-  mixedWarning: { marginTop: 8, textAlign: "center", color: "#b31b25", fontSize: 13, fontWeight: "700" }
+  mixedWarning: { marginTop: 8, textAlign: "center", color: "#b31b25", fontSize: 13, fontWeight: "700" },
+  stickyFooter: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(255, 244, 240, 0.98)",
+    borderTopWidth: 1,
+    borderTopColor: "rgba(160, 106, 74, 0.2)",
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 14,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 8
+  },
+  stickyTotalCol: {
+    justifyContent: "center"
+  },
+  stickyTotalLabel: {
+    color: "#805032",
+    fontSize: 12,
+    fontWeight: "600"
+  },
+  stickyTotalValue: {
+    color: "#a33800",
+    fontSize: 22,
+    fontWeight: "900",
+    marginTop: 2
+  },
+  stickyCheckoutBtn: {
+    flex: 1,
+    backgroundColor: "#a33800",
+    borderRadius: 999,
+    minHeight: 52,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16
+  }
 });

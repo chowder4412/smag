@@ -1502,20 +1502,59 @@ export const updateOrderStatus = onCall(async (request) => {
   const statusMessages: Record<string, string> = {
     confirmed: "Your order has been confirmed and is being prepared.",
     preparing: "The kitchen is now preparing your order.",
-    on_delivery: `Your order is on the way${driverName ? ` with ${driverName}` : ""}.`,
+    on_delivery: driverName
+      ? `Your order is on the way with ${driverName}.`
+      : update.assignedDriverUid
+        ? "Your order is on the way with your driver."
+        : "Your order is ready and awaiting driver pickup.",
     delivered: "Your order has been delivered. Enjoy your meal!",
     cancelled: "Your order has been cancelled."
   };
 
+  const customerNotifTitle =
+    status === "delivered"
+      ? "Order Delivered! 🎉"
+      : status === "cancelled"
+        ? "Order Cancelled"
+        : "Order Update";
+  const customerNotifBody = statusMessages[status] ?? `Order status updated to ${status}.`;
+
   await db.collection("notifications").add({
     userId: orderData.userId,
-    title: status === "delivered" ? "Order Delivered! 🎉" : status === "cancelled" ? "Order Cancelled" : "Order Update",
-    body: statusMessages[status] ?? `Order status updated to ${status}.`,
+    title: customerNotifTitle,
+    body: customerNotifBody,
     type: "order_update",
     read: false,
     orderId,
     createdAt: admin.firestore.FieldValue.serverTimestamp()
   });
+
+  // ── Push notification to the customer ─────────────────────────────────────
+  if (orderData.userId) {
+    try {
+      const userSnap = await db.collection("users").doc(orderData.userId).get();
+      const customerToken = userSnap.data()?.expoPushToken as string | undefined;
+      if (customerToken && customerToken.startsWith("ExponentPushToken")) {
+        const res = await axios.post(
+          "https://exp.host/--/api/v2/push/send",
+          [{
+            to: customerToken,
+            title: customerNotifTitle,
+            body: customerNotifBody,
+            data: { orderId },
+            sound: "default"
+          }],
+          { headers: { "Content-Type": "application/json", Accept: "application/json" } }
+        );
+        const ticket = Array.isArray(res.data?.data) ? res.data.data[0] : undefined;
+        if (ticket?.status === "error" && ticket?.details?.error === "DeviceNotRegistered") {
+          await userSnap.ref.update({ expoPushToken: admin.firestore.FieldValue.delete() }).catch(() => {});
+        }
+      }
+    } catch {
+      /* non-fatal — customer push delivery is best-effort */
+    }
+  }
 
   // ── Push notifications to business users ──────────────────────────────────
   const expoPushTokens: string[] = [];

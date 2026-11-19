@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.purgeRetiredRole = exports.autoHideOutOfStockFoods = exports.onOrderDelivered = exports.onReviewCreated = exports.broadcastNotification = exports.updateDriverLocation = exports.updateOrderStatus = exports.rejectKitchenApplication = exports.approveKitchenApplication = exports.sendEmployeeInvite = exports.rejectDriverApplication = exports.approveDriverApplication = exports.checkAppVersion = exports.clearResolvedInvites = exports.removeAdminUser = exports.sendAdminInvite = exports.completeAdminInvite = exports.paystackWebhook = exports.verifyPayment = exports.initiatePayment = exports.submitChargeChallenge = exports.chargeCard = exports.cancelPendingOrder = exports.cancelAbandonedOrders = void 0;
+exports.purgeRetiredRole = exports.autoHideOutOfStockFoods = exports.onOrderDelivered = exports.onReviewCreated = exports.broadcastNotification = exports.updateDriverLocation = exports.updateOrderStatus = exports.rejectKitchenApplication = exports.approveKitchenApplication = exports.sendEmployeeInvite = exports.rejectDriverApplication = exports.approveDriverApplication = exports.checkAppVersion = exports.clearResolvedInvites = exports.removeAdminUser = exports.sendAdminInvite = exports.completeAdminInvite = exports.paystackWebhook = exports.verifyPayment = exports.initiatePayment = exports.submitChargeChallenge = exports.chargeCard = exports.createVerifiedOrder = exports.cancelPendingOrder = exports.cancelAbandonedOrders = void 0;
 const admin = require("firebase-admin");
 const https_1 = require("firebase-functions/v2/https");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
@@ -144,8 +144,134 @@ exports.cancelPendingOrder = (0, https_1.onCall)(async (request) => {
     });
     return { ok: true };
 });
+exports.createVerifiedOrder = (0, https_1.onCall)(async (request) => {
+    var _a, _b;
+    if (!request.auth) {
+        throw new https_1.HttpsError("unauthenticated", "Must be signed in to create an order.");
+    }
+    const { restaurantId, restaurantName, items, deliveryAddress, deliveryInstructions, paymentMethod, promoCode } = request.data;
+    if (!restaurantId || !Array.isArray(items) || items.length === 0 || !deliveryAddress) {
+        throw new https_1.HttpsError("invalid-argument", "restaurantId, items, and deliveryAddress are required.");
+    }
+    let subtotal = 0;
+    const verifiedItems = [];
+    for (const item of items) {
+        if (!item.menuItemId || typeof item.quantity !== "number" || item.quantity <= 0) {
+            throw new https_1.HttpsError("invalid-argument", "Invalid item specification.");
+        }
+        let itemSnap = await db.collection("menu_items").doc(item.menuItemId).get();
+        if (!itemSnap.exists) {
+            itemSnap = await db.collection("external_menu_items").doc(item.menuItemId).get();
+        }
+        if (!itemSnap.exists) {
+            itemSnap = await db.collection("foods").doc(item.menuItemId).get();
+        }
+        if (!itemSnap.exists) {
+            throw new https_1.HttpsError("not-found", `Item ${item.menuItemId} is not available.`);
+        }
+        const itemData = itemSnap.data();
+        if (itemData.available === false || itemData.status === "hidden") {
+            throw new https_1.HttpsError("failed-precondition", `"${itemData.name}" is currently unavailable.`);
+        }
+        if (typeof itemData.stock === "number" && itemData.stock < item.quantity) {
+            throw new https_1.HttpsError("failed-precondition", `Insufficient stock for "${itemData.name}".`);
+        }
+        const basePrice = Number(itemData.price) || 0;
+        let extraCost = 0;
+        const verifiedCustomizations = [];
+        if (Array.isArray(item.customizations)) {
+            for (const cust of item.customizations) {
+                const cost = Number(cust.extraCost) || 0;
+                extraCost += cost;
+                verifiedCustomizations.push({
+                    label: String(cust.label || ""),
+                    value: String(cust.value || ""),
+                    extraCost: cost
+                });
+            }
+        }
+        const unitPrice = basePrice + extraCost;
+        const lineTotal = unitPrice * item.quantity;
+        subtotal += lineTotal;
+        verifiedItems.push({
+            menuItemId: item.menuItemId,
+            name: itemData.name,
+            basePrice,
+            price: unitPrice,
+            imageUrl: (_a = itemData.imageUrl) !== null && _a !== void 0 ? _a : "",
+            quantity: item.quantity,
+            customizations: verifiedCustomizations
+        });
+    }
+    let deliveryFee = 2990;
+    let resolvedRestaurantName = restaurantName !== null && restaurantName !== void 0 ? restaurantName : "Smag Kitchen";
+    const restaurantSnap = await db.collection("external_restaurants").doc(restaurantId).get();
+    if (restaurantSnap.exists) {
+        const restData = restaurantSnap.data();
+        resolvedRestaurantName = (_b = restData === null || restData === void 0 ? void 0 : restData.name) !== null && _b !== void 0 ? _b : resolvedRestaurantName;
+        if (typeof (restData === null || restData === void 0 ? void 0 : restData.deliveryFee) === "number" && restData.deliveryFee >= 0) {
+            deliveryFee = restData.deliveryFee;
+        }
+    }
+    const serviceFee = 1500;
+    let discount = 0;
+    if (promoCode && typeof promoCode === "string") {
+        const codeSnap = await db.collection("promo_codes").doc(promoCode.trim().toUpperCase()).get();
+        if (codeSnap.exists) {
+            const codeData = codeSnap.data();
+            if ((codeData === null || codeData === void 0 ? void 0 : codeData.active) !== false) {
+                if (codeData === null || codeData === void 0 ? void 0 : codeData.discountPercent) {
+                    discount = Math.round((subtotal * Number(codeData.discountPercent)) / 100);
+                }
+                else if (codeData === null || codeData === void 0 ? void 0 : codeData.discountAmount) {
+                    discount = Number(codeData.discountAmount) || 0;
+                }
+            }
+        }
+    }
+    const total = Math.max(0, subtotal + deliveryFee + serviceFee - discount);
+    const status = paymentMethod === "cash" ? "confirmed" : "pending_payment";
+    const paymentStatus = paymentMethod === "cash" ? "unpaid" : "pending";
+    const orderDocRef = await db.collection("orders").add({
+        userId: request.auth.uid,
+        restaurantId,
+        restaurantName: resolvedRestaurantName,
+        items: verifiedItems,
+        subtotal,
+        deliveryFee,
+        serviceFee,
+        discount,
+        total,
+        status,
+        paymentStatus,
+        paymentMethod: paymentMethod === "cash" ? "Cash on Delivery" : "Paystack",
+        deliveryAddress,
+        deliveryInstructions: deliveryInstructions !== null && deliveryInstructions !== void 0 ? deliveryInstructions : "",
+        assignedDriverUid: "",
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    });
+    const userCarts = await db.collection("carts").where("userId", "==", request.auth.uid).get();
+    if (!userCarts.empty) {
+        const batch = db.batch();
+        userCarts.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+    }
+    if (status === "confirmed") {
+        void sendNewOrderPush(orderDocRef.id, restaurantId).catch(() => { });
+    }
+    return {
+        orderId: orderDocRef.id,
+        subtotal,
+        deliveryFee,
+        serviceFee,
+        discount,
+        total,
+        status
+    };
+});
 exports.chargeCard = (0, https_1.onCall)({ secrets: [PAYSTACK_SECRET] }, async (request) => {
-    var _a, _b, _c, _d, _e, _f;
+    var _a, _b, _c, _d, _e, _f, _g;
     if (!request.auth) {
         throw new https_1.HttpsError("unauthenticated", "Must be signed in.");
     }
@@ -157,6 +283,12 @@ exports.chargeCard = (0, https_1.onCall)({ secrets: [PAYSTACK_SECRET] }, async (
     const orderDoc = await db.collection("orders").doc(orderId).get();
     if (!orderDoc.exists || ((_a = orderDoc.data()) === null || _a === void 0 ? void 0 : _a.userId) !== request.auth.uid) {
         throw new https_1.HttpsError("permission-denied", "Order not found.");
+    }
+    // Verify payment amount matches canonical server total
+    const orderData = orderDoc.data();
+    const verifiedTotalKobo = Math.round(((_b = orderData === null || orderData === void 0 ? void 0 : orderData.total) !== null && _b !== void 0 ? _b : 0) * 100);
+    if (verifiedTotalKobo > 0 && Math.abs(amountKobo - verifiedTotalKobo) > 5) {
+        throw new https_1.HttpsError("invalid-argument", "Payment amount mismatch with verified order total.");
     }
     const reference = `smag-${orderId}-${Date.now()}`;
     try {
@@ -200,12 +332,12 @@ exports.chargeCard = (0, https_1.onCall)({ secrets: [PAYSTACK_SECRET] }, async (
         return {
             status,
             reference,
-            displayText: (_b = txData.display_text) !== null && _b !== void 0 ? _b : null
+            displayText: (_c = txData.display_text) !== null && _c !== void 0 ? _c : null
         };
     }
     catch (err) {
         const error = err;
-        throw new https_1.HttpsError("internal", (_f = (_e = (_d = (_c = error.response) === null || _c === void 0 ? void 0 : _c.data) === null || _d === void 0 ? void 0 : _d.message) !== null && _e !== void 0 ? _e : error.message) !== null && _f !== void 0 ? _f : "Card charge failed.");
+        throw new https_1.HttpsError("internal", (_g = (_f = (_e = (_d = error.response) === null || _d === void 0 ? void 0 : _d.data) === null || _e === void 0 ? void 0 : _e.message) !== null && _f !== void 0 ? _f : error.message) !== null && _g !== void 0 ? _g : "Card charge failed.");
     }
 });
 // ─── Submit Charge Challenge ──────────────────────────────────────────────────
@@ -252,9 +384,52 @@ exports.submitChargeChallenge = (0, https_1.onCall)({ secrets: [PAYSTACK_SECRET]
         throw new https_1.HttpsError("internal", (_e = (_d = (_c = (_b = error.response) === null || _b === void 0 ? void 0 : _b.data) === null || _c === void 0 ? void 0 : _c.message) !== null && _d !== void 0 ? _d : error.message) !== null && _e !== void 0 ? _e : "Challenge submission failed.");
     }
 });
+// ─── Helper: Send New Order Push Notification to Kitchen ───────────────────────
+async function sendNewOrderPush(orderId, restaurantId) {
+    var _a, _b;
+    const expoPushTokens = [];
+    const [staffSnap, ownerSnap] = await Promise.all([
+        db.collection("employees").where("status", "==", "active").get(),
+        restaurantId
+            ? db.collection("kitchen_owners").where("restaurantId", "==", restaurantId).limit(1).get()
+            : Promise.resolve(null)
+    ]);
+    staffSnap.docs.forEach(d => { if (d.data().pushToken)
+        expoPushTokens.push(d.data().pushToken); });
+    ownerSnap === null || ownerSnap === void 0 ? void 0 : ownerSnap.docs.forEach(d => { if (d.data().pushToken)
+        expoPushTokens.push(d.data().pushToken); });
+    if (expoPushTokens.length > 0) {
+        const pushTitle = "New Order! 🛎";
+        const pushBody = `Order #${orderId.slice(-6).toUpperCase()} is confirmed and ready to prepare.`;
+        const uniqueTokens = Array.from(new Set(expoPushTokens.filter(t => t && t.startsWith("ExponentPushToken"))));
+        const CHUNK_SIZE = 100;
+        for (let i = 0; i < uniqueTokens.length; i += CHUNK_SIZE) {
+            const chunk = uniqueTokens.slice(i, i + CHUNK_SIZE);
+            try {
+                const res = await axios_1.default.post("https://exp.host/--/api/v2/push/send", chunk.map(token => ({ to: token, title: pushTitle, body: pushBody, data: { orderId }, sound: "default" })), { headers: { "Content-Type": "application/json", Accept: "application/json" } });
+                const tickets = (_a = res.data) === null || _a === void 0 ? void 0 : _a.data;
+                if (Array.isArray(tickets)) {
+                    for (let idx = 0; idx < tickets.length; idx++) {
+                        const ticket = tickets[idx];
+                        if ((ticket === null || ticket === void 0 ? void 0 : ticket.status) === "error" && ((_b = ticket === null || ticket === void 0 ? void 0 : ticket.details) === null || _b === void 0 ? void 0 : _b.error) === "DeviceNotRegistered") {
+                            const deadToken = chunk[idx];
+                            const empSnap = await db.collection("employees").where("pushToken", "==", deadToken).get();
+                            empSnap.docs.forEach(d => void d.ref.update({ pushToken: admin.firestore.FieldValue.delete() }).catch(() => { }));
+                            const koSnap = await db.collection("kitchen_owners").where("pushToken", "==", deadToken).get();
+                            koSnap.docs.forEach(d => void d.ref.update({ pushToken: admin.firestore.FieldValue.delete() }).catch(() => { }));
+                        }
+                    }
+                }
+            }
+            catch (_c) {
+                /* non-fatal — push delivery is best-effort */
+            }
+        }
+    }
+}
 // ─── Helper: Confirm Payment ──────────────────────────────────────────────────
 async function confirmPayment(orderId, reference, amountKobo, userId) {
-    var _a, _b;
+    var _a, _b, _c;
     const amountNaira = amountKobo / 100;
     const points = Math.floor(amountNaira / 100);
     const userRef = db.collection("users").doc(userId);
@@ -285,12 +460,15 @@ async function confirmPayment(orderId, reference, amountKobo, userId) {
             createdAt: admin.firestore.FieldValue.serverTimestamp()
         })
     ]);
+    const orderDoc = await db.collection("orders").doc(orderId).get();
+    const restaurantId = (_c = orderDoc.data()) === null || _c === void 0 ? void 0 : _c.restaurantId;
+    void sendNewOrderPush(orderId, restaurantId).catch(() => { });
 }
 // ─── Initiate Payment ─────────────────────────────────────────────────────────
 // Called from the app before showing the payment form.
 // Returns a Paystack access_code + authorization_url.
 exports.initiatePayment = (0, https_1.onCall)({ secrets: [PAYSTACK_SECRET] }, async (request) => {
-    var _a, _b, _c, _d, _e;
+    var _a, _b, _c, _d, _e, _f;
     if (!request.auth) {
         throw new https_1.HttpsError("unauthenticated", "Must be signed in.");
     }
@@ -302,6 +480,12 @@ exports.initiatePayment = (0, https_1.onCall)({ secrets: [PAYSTACK_SECRET] }, as
     const orderDoc = await db.collection("orders").doc(orderId).get();
     if (!orderDoc.exists || ((_a = orderDoc.data()) === null || _a === void 0 ? void 0 : _a.userId) !== request.auth.uid) {
         throw new https_1.HttpsError("permission-denied", "Order not found.");
+    }
+    // Verify payment amount matches canonical server total
+    const orderData = orderDoc.data();
+    const verifiedTotalKobo = Math.round(((_b = orderData === null || orderData === void 0 ? void 0 : orderData.total) !== null && _b !== void 0 ? _b : 0) * 100);
+    if (verifiedTotalKobo > 0 && Math.abs(amountKobo - verifiedTotalKobo) > 5) {
+        throw new https_1.HttpsError("invalid-argument", "Payment amount mismatch with verified order total.");
     }
     try {
         const response = await axios_1.default.post("https://api.paystack.co/transaction/initialize", {
@@ -332,7 +516,7 @@ exports.initiatePayment = (0, https_1.onCall)({ secrets: [PAYSTACK_SECRET] }, as
     }
     catch (err) {
         const error = err;
-        throw new https_1.HttpsError("internal", (_e = (_d = (_c = (_b = error.response) === null || _b === void 0 ? void 0 : _b.data) === null || _c === void 0 ? void 0 : _c.message) !== null && _d !== void 0 ? _d : error.message) !== null && _e !== void 0 ? _e : "Payment initiation failed.");
+        throw new https_1.HttpsError("internal", (_f = (_e = (_d = (_c = error.response) === null || _c === void 0 ? void 0 : _c.data) === null || _d === void 0 ? void 0 : _d.message) !== null && _e !== void 0 ? _e : error.message) !== null && _f !== void 0 ? _f : "Payment initiation failed.");
     }
 });
 // ─── Verify Payment ───────────────────────────────────────────────────────────
@@ -944,7 +1128,7 @@ exports.rejectKitchenApplication = (0, https_1.onCall)(async (request) => {
 });
 // ─── Update Order Status (Admin/Driver) ───────────────────────────────────────
 exports.updateOrderStatus = (0, https_1.onCall)(async (request) => {
-    var _a, _b, _c;
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     if (!((_a = request.auth) === null || _a === void 0 ? void 0 : _a.uid))
         throw new https_1.HttpsError("unauthenticated", "Must be signed in.");
     const { orderId, status, driverUid, driverName, driverVehicle, driverAvatarUrl } = request.data;
@@ -999,19 +1183,52 @@ exports.updateOrderStatus = (0, https_1.onCall)(async (request) => {
     const statusMessages = {
         confirmed: "Your order has been confirmed and is being prepared.",
         preparing: "The kitchen is now preparing your order.",
-        on_delivery: `Your order is on the way${driverName ? ` with ${driverName}` : ""}.`,
+        on_delivery: driverName
+            ? `Your order is on the way with ${driverName}.`
+            : update.assignedDriverUid
+                ? "Your order is on the way with your driver."
+                : "Your order is ready and awaiting driver pickup.",
         delivered: "Your order has been delivered. Enjoy your meal!",
         cancelled: "Your order has been cancelled."
     };
+    const customerNotifTitle = status === "delivered"
+        ? "Order Delivered! 🎉"
+        : status === "cancelled"
+            ? "Order Cancelled"
+            : "Order Update";
+    const customerNotifBody = (_b = statusMessages[status]) !== null && _b !== void 0 ? _b : `Order status updated to ${status}.`;
     await db.collection("notifications").add({
         userId: orderData.userId,
-        title: status === "delivered" ? "Order Delivered! 🎉" : status === "cancelled" ? "Order Cancelled" : "Order Update",
-        body: (_b = statusMessages[status]) !== null && _b !== void 0 ? _b : `Order status updated to ${status}.`,
+        title: customerNotifTitle,
+        body: customerNotifBody,
         type: "order_update",
         read: false,
         orderId,
         createdAt: admin.firestore.FieldValue.serverTimestamp()
     });
+    // ── Push notification to the customer ─────────────────────────────────────
+    if (orderData.userId) {
+        try {
+            const userSnap = await db.collection("users").doc(orderData.userId).get();
+            const customerToken = (_c = userSnap.data()) === null || _c === void 0 ? void 0 : _c.expoPushToken;
+            if (customerToken && customerToken.startsWith("ExponentPushToken")) {
+                const res = await axios_1.default.post("https://exp.host/--/api/v2/push/send", [{
+                        to: customerToken,
+                        title: customerNotifTitle,
+                        body: customerNotifBody,
+                        data: { orderId },
+                        sound: "default"
+                    }], { headers: { "Content-Type": "application/json", Accept: "application/json" } });
+                const ticket = Array.isArray((_d = res.data) === null || _d === void 0 ? void 0 : _d.data) ? res.data.data[0] : undefined;
+                if ((ticket === null || ticket === void 0 ? void 0 : ticket.status) === "error" && ((_e = ticket === null || ticket === void 0 ? void 0 : ticket.details) === null || _e === void 0 ? void 0 : _e.error) === "DeviceNotRegistered") {
+                    await userSnap.ref.update({ expoPushToken: admin.firestore.FieldValue.delete() }).catch(() => { });
+                }
+            }
+        }
+        catch (_j) {
+            /* non-fatal — customer push delivery is best-effort */
+        }
+    }
     // ── Push notifications to business users ──────────────────────────────────
     const expoPushTokens = [];
     // New confirmed order → notify kitchen staff + kitchen owner
@@ -1040,8 +1257,31 @@ exports.updateOrderStatus = (0, https_1.onCall)(async (request) => {
     }
     if (expoPushTokens.length > 0) {
         const pushTitle = status === "confirmed" ? "New Order! 🛎" : "Order Ready for Pickup 🚀";
-        const pushBody = `Order #${orderId.slice(-6).toUpperCase()} · ${(_c = statusMessages[status]) !== null && _c !== void 0 ? _c : status}`;
-        await axios_1.default.post("https://exp.host/--/api/v2/push/send", expoPushTokens.map(token => ({ to: token, title: pushTitle, body: pushBody, data: { orderId }, sound: "default" })), { headers: { "Content-Type": "application/json", Accept: "application/json" } }).catch(() => { });
+        const pushBody = `Order #${orderId.slice(-6).toUpperCase()} · ${(_f = statusMessages[status]) !== null && _f !== void 0 ? _f : status}`;
+        const uniqueTokens = Array.from(new Set(expoPushTokens.filter(t => t && t.startsWith("ExponentPushToken"))));
+        const CHUNK_SIZE = 100;
+        for (let i = 0; i < uniqueTokens.length; i += CHUNK_SIZE) {
+            const chunk = uniqueTokens.slice(i, i + CHUNK_SIZE);
+            try {
+                const res = await axios_1.default.post("https://exp.host/--/api/v2/push/send", chunk.map(token => ({ to: token, title: pushTitle, body: pushBody, data: { orderId }, sound: "default" })), { headers: { "Content-Type": "application/json", Accept: "application/json" } });
+                const tickets = (_g = res.data) === null || _g === void 0 ? void 0 : _g.data;
+                if (Array.isArray(tickets)) {
+                    for (let idx = 0; idx < tickets.length; idx++) {
+                        const ticket = tickets[idx];
+                        if ((ticket === null || ticket === void 0 ? void 0 : ticket.status) === "error" && ((_h = ticket === null || ticket === void 0 ? void 0 : ticket.details) === null || _h === void 0 ? void 0 : _h.error) === "DeviceNotRegistered") {
+                            const deadToken = chunk[idx];
+                            const empSnap = await db.collection("employees").where("pushToken", "==", deadToken).get();
+                            empSnap.docs.forEach(d => void d.ref.update({ pushToken: admin.firestore.FieldValue.delete() }).catch(() => { }));
+                            const koSnap = await db.collection("kitchen_owners").where("pushToken", "==", deadToken).get();
+                            koSnap.docs.forEach(d => void d.ref.update({ pushToken: admin.firestore.FieldValue.delete() }).catch(() => { }));
+                        }
+                    }
+                }
+            }
+            catch (_k) {
+                /* non-fatal — push delivery is best-effort */
+            }
+        }
     }
     return { ok: true };
 });
@@ -1061,11 +1301,14 @@ exports.updateDriverLocation = (0, https_1.onCall)(async (request) => {
     if (((_b = orderSnap.data()) === null || _b === void 0 ? void 0 : _b.assignedDriverUid) !== request.auth.uid) {
         throw new https_1.HttpsError("permission-denied", "Only the assigned driver can broadcast location for this order.");
     }
-    await db.collection("orders").doc(orderId).update({
-        driverLat: latitude,
-        driverLng: longitude,
+    // Optimized telemetry write: stream directly to orders/{orderId}/telemetry/live
+    // This avoids mutating the main order document every 10s and eliminates document write contention.
+    await db.collection("orders").doc(orderId).collection("telemetry").doc("live").set({
+        driverUid: request.auth.uid,
+        latitude,
+        longitude,
         updatedAt: admin.firestore.FieldValue.serverTimestamp()
-    });
+    }, { merge: true });
     return { ok: true };
 });
 // ─── Broadcast Push Notification ─────────────────────────────────────────────

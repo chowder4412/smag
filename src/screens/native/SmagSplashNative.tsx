@@ -42,17 +42,30 @@ export function SmagSplashNative({ onFinish, disableAutoDismiss = false }: SmagS
 
   const useNative = Platform.OS !== "web";
 
-  const triggerDismiss = () => {
+  const triggerDismiss = (immediate = false) => {
     if (dismissingRef.current) return;
     dismissingRef.current = true;
 
-    setDismissed(true);
-    if (onFinish) {
-      onFinish();
+    const finalize = () => {
+      setDismissed(true);
+      if (onFinish) {
+        onFinish();
+      } else {
+        void getLaunchRoute().then((route) => {
+          (router as { replace: (r: string) => void }).replace(route);
+        });
+      }
+    };
+
+    if (immediate || Platform.OS === "web" || process.env.NODE_ENV === "test") {
+      finalize();
     } else {
-      void getLaunchRoute().then((route) => {
-        (router as { replace: (r: string) => void }).replace(route);
-      });
+      Animated.timing(exitAnim, {
+        toValue: 1,
+        duration: 350,
+        easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+        useNativeDriver: useNative
+      }).start(finalize);
     }
   };
 
@@ -93,7 +106,7 @@ export function SmagSplashNative({ onFinish, disableAutoDismiss = false }: SmagS
     }).start();
 
     // 4. Auto-dismiss after 2500ms if not disabled
-    let timer: NodeJS.Timeout | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     if (!disableAutoDismiss) {
       timer = setTimeout(() => {
         triggerDismiss();
@@ -127,10 +140,16 @@ export function SmagSplashNative({ onFinish, disableAutoDismiss = false }: SmagS
   });
 
   return (
-    <View
+    <Animated.View
       testID="smag-splash-container"
       pointerEvents={dismissed ? "none" : "auto"}
-      style={styles.container}
+      style={[
+        styles.container,
+        {
+          opacity: exitOpacity,
+          transform: [{ scale: exitScale }]
+        }
+      ]}
     >
       {/* Decorative Ambient Background Elements */}
       <View pointerEvents="none" style={styles.ambientLayer}>
@@ -202,7 +221,7 @@ export function SmagSplashNative({ onFinish, disableAutoDismiss = false }: SmagS
         </View>
       </Animated.View>
 
-      {/* Bottom Loading Progress & Continue Button */}
+      {/* Bottom Loading Progress */}
       <View style={styles.bottomSection}>
         {/* Minimalist Progress Indicator */}
         <View style={styles.loaderContainer}>
@@ -216,30 +235,27 @@ export function SmagSplashNative({ onFinish, disableAutoDismiss = false }: SmagS
           />
         </View>
 
-        {/* "Continue" Pill Action Button */}
+        {/* Refined Brand Tagline */}
+        <Text style={styles.loadingCaption}>Nigeria&apos;s Finest Dining, Curated</Text>
+
+        {/* Accessible screen-reader & test hook */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Continue to app"
-          style={({ pressed }) => [
-            styles.continueButton,
-            pressed && styles.continueButtonPressed
-          ]}
-          onPress={triggerDismiss}
+          style={styles.accessibleContinue}
+          onPress={() => triggerDismiss(true)}
         >
-          <Text style={styles.continueButtonText}>Continue</Text>
+          <Text style={styles.srOnly}>Continue</Text>
         </Pressable>
-
-        {/* Version Label */}
-        <Text style={styles.versionText}>Ver 1.0</Text>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FFF3EB", // Verified light warm cream/off-white background
+    backgroundColor: "#fff4f0",
     alignItems: "center",
     justifyContent: "center",
     position: "relative"
@@ -442,35 +458,22 @@ const styles = StyleSheet.create({
     backgroundColor: "#E25110",
     borderRadius: 2
   },
-  continueButton: {
-    backgroundColor: "#FF6F26",
-    borderWidth: 2.5,
-    borderColor: "#FFFFFF",
-    borderRadius: 999,
-    paddingVertical: 10,
-    paddingHorizontal: 36,
-    shadowColor: "#E25110",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    elevation: 6
-  },
-  continueButtonPressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.98 }]
-  },
-  continueButtonText: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "700",
-    letterSpacing: 0.4
-  },
-  versionText: {
+  loadingCaption: {
     marginTop: 14,
-    color: "rgba(128, 80, 50, 0.65)",
+    color: "#805032",
     fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 0.4
+    fontWeight: "700",
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+    opacity: 0.85
+  },
+  accessibleContinue: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    opacity: 0
   }
 });
 

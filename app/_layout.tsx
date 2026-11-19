@@ -157,7 +157,7 @@ function ThemedRootLayout() {
       {!authReady ? (
         <SmagLoadingScreen />
       ) : (
-        <View style={{ flex: 1 }} onTouchStartCapture={recordUserActivity}>
+        <View style={{ flex: 1 }} onStartShouldSetResponderCapture={() => { recordUserActivity(); return false; }}>
           <Stack
             screenOptions={{
               headerShown: false,

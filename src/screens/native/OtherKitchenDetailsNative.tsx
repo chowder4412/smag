@@ -11,11 +11,12 @@ import {
   Text,
   View
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   subscribeExternalRestaurants,
   subscribeExternalMenuItems,
+  subscribeCart,
   addToCart,
   type ExternalRestaurant,
   type ExternalMenuItem
@@ -30,6 +31,7 @@ import { useAppRouter } from "@/lib/useAppRouter";
 
 export function OtherKitchenDetailsNative() {
   const router = useAppRouter();
+  const insets = useSafeAreaInsets();
   const { restaurantId } = useLocalSearchParams<{ restaurantId: string }>();
   const isOnline = useNetworkStatus();
 
@@ -40,6 +42,18 @@ export function OtherKitchenDetailsNative() {
   const [customiseItem, setCustomiseItem] = useState<ExternalMenuItem | null>(null);
   const [selections, setSelections] = useState<Record<string, string>>({});
   const [addingId, setAddingId] = useState<string | null>(null);
+  const [cartCount, setCartCount] = useState(0);
+  const [cartTotal, setCartTotal] = useState(0);
+
+  useEffect(() => {
+    const user = getCurrentUser();
+    if (!user) return;
+    const unsub = subscribeCart(user.uid, (items) => {
+      setCartCount(items.reduce((s, i) => s + i.quantity, 0));
+      setCartTotal(items.reduce((s, i) => s + i.price * i.quantity, 0));
+    });
+    return unsub;
+  }, []);
 
   useEffect(() => {
     if (!restaurantId) return;
@@ -129,7 +143,11 @@ export function OtherKitchenDetailsNative() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: (cartCount > 0 ? 110 : 40) + insets.bottom }]}
+        nestedScrollEnabled={true}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Header */}
         <View style={styles.topBar}>
           <Pressable style={styles.iconBtn} onPress={() => router.back()}>
@@ -273,6 +291,24 @@ export function OtherKitchenDetailsNative() {
           </View>
         </View>
       </Modal>
+
+      {cartCount > 0 && (
+        <View style={[styles.cartBar, { bottom: Math.max(14, insets.bottom + 8) }]}>
+          <View>
+            <Text style={styles.cartBarTitle}>{cartCount} item{cartCount === 1 ? "" : "s"} in cart</Text>
+            <Text style={styles.cartBarTotal}>₦{cartTotal.toLocaleString()}</Text>
+          </View>
+          <Pressable
+            style={styles.cartBarBtn}
+            onPress={() => router.push("/smag_my_cart")}
+            accessibilityRole="button"
+            accessibilityLabel="Proceed to checkout"
+          >
+            <Text style={styles.cartBarBtnText}>Checkout</Text>
+            <MaterialIcons name="arrow-forward" size={18} color="#ffefeb" />
+          </Pressable>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -341,5 +377,23 @@ const styles = StyleSheet.create({
   optionName: { flex: 1, color: "#4b240a", fontSize: 15, fontWeight: "600" },
   optionExtra: { color: "#a33800", fontWeight: "700", fontSize: 13 },
   confirmBtn: { marginTop: 16, backgroundColor: "#a33800", borderRadius: 999, paddingVertical: 16, alignItems: "center" },
-  confirmBtnText: { color: "#ffefeb", fontWeight: "900", fontSize: 16 }
+  confirmBtnText: { color: "#ffefeb", fontWeight: "900", fontSize: 16 },
+  cartBar: {
+    position: "absolute", left: 18, right: 18, bottom: 14,
+    minHeight: 70, borderRadius: 24, backgroundColor: "#4b240a",
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 16, gap: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 8
+  },
+  cartBarTitle: { color: "#ffefeb", fontSize: 13, fontWeight: "800" },
+  cartBarTotal: { color: "#ffffff", fontSize: 20, fontWeight: "900", marginTop: 2 },
+  cartBarBtn: {
+    flexDirection: "row", alignItems: "center", gap: 6,
+    backgroundColor: "#a33800", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 12
+  },
+  cartBarBtnText: { color: "#ffefeb", fontWeight: "900", fontSize: 15 }
 });

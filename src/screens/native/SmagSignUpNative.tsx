@@ -192,7 +192,7 @@ export function SmagSignUpNative() {
         <Field
           label="PASSWORD"
           placeholder="••••••••••••"
-          icon="visibility"
+          icon="visibility-off"
           secure
           value={password}
           onChangeText={(value) => {
@@ -284,6 +284,8 @@ function Field(props: {
   error?: string | null;
   keyboardType?: "default" | "email-address" | "phone-pad" | "numeric";
 }) {
+  const [showPassword, setShowPassword] = useState(false);
+
   return (
     <View style={styles.fieldWrap}>
       <Text style={styles.fieldLabel}>{props.label}</Text>
@@ -295,12 +297,28 @@ function Field(props: {
           placeholderTextColor="#d3a189"
           testID={`signup-${props.label.toLowerCase().replace(/\s+/g, "-")}`}
           style={styles.input}
-          secureTextEntry={props.secure}
+          secureTextEntry={props.secure ? !showPassword : false}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType={props.keyboardType ?? "default"}
         />
-        <MaterialIcons name={props.icon} size={18} color="#d3a189" />
+        {props.secure ? (
+          <Pressable
+            onPress={() => setShowPassword((prev) => !prev)}
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+            testID={`signup-toggle-${props.label.toLowerCase().replace(/\s+/g, "-")}`}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <MaterialIcons
+              name={showPassword ? "visibility" : "visibility-off"}
+              size={20}
+              color="#805032"
+            />
+          </Pressable>
+        ) : (
+          <MaterialIcons name={props.icon} size={18} color="#d3a189" />
+        )}
       </View>
       {props.error ? <Text style={styles.errorText}>{props.error}</Text> : null}
     </View>

@@ -26,15 +26,16 @@ describe("SmagSplashNative", () => {
     jest.useRealTimers();
   });
 
-  it("renders the SMAG brand badge, tagline, continue button, and version", () => {
-    const { getByText, getByLabelText } = render(
+  it("renders the SMAG brand badge, tagline, continue button, and excludes version label", () => {
+    const { getByText, getByLabelText, queryByText } = render(
       <SmagSplashNative disableAutoDismiss={true} />
     );
 
     expect(getByText("SMAG")).toBeTruthy();
     expect(getByText("chop better")).toBeTruthy();
+    expect(getByText("Nigeria's Finest Dining, Curated")).toBeTruthy();
     expect(getByText("Continue")).toBeTruthy();
-    expect(getByText("Ver 1.0")).toBeTruthy();
+    expect(queryByText("Ver 1.0")).toBeNull();
     expect(getByLabelText("Continue to app")).toBeTruthy();
   });
 

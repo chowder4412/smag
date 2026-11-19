@@ -133,4 +133,24 @@ describe("SmagSignUpNative", () => {
     fireEvent.press(getByTestId("login-link"));
     expect(mockRouter.push).toHaveBeenCalledWith("/smag_login");
   });
+
+  it("toggles password visibility when the eye button is pressed", () => {
+    const { getByTestId, getByLabelText } = render(<SmagSignUpNative />);
+    const passwordInput = getByTestId("signup-password");
+
+    // Initially secure
+    expect(passwordInput.props.secureTextEntry).toBe(true);
+
+    const toggleBtn = getByLabelText("Show password");
+    fireEvent.press(toggleBtn);
+
+    // Now unmasked
+    expect(passwordInput.props.secureTextEntry).toBe(false);
+
+    const hideBtn = getByLabelText("Hide password");
+    fireEvent.press(hideBtn);
+
+    // Re-masked
+    expect(passwordInput.props.secureTextEntry).toBe(true);
+  });
 });

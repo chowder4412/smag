@@ -92,7 +92,7 @@ export function SmagTrackOrderNative() {
           setDriverCoord({ latitude: newLat, longitude: newLng });
         }
       }
-    }, () => {});
+    }, () => { });
     return unsub;
   }, [orderId]);
 
@@ -120,7 +120,9 @@ export function SmagTrackOrderNative() {
     : DEFAULT_DELIVERY;
 
   const currentStageIdx = order ? stageIndex(order.status) : -1;
-  const showDriver = order?.status === "on_delivery" || order?.status === "delivered";
+  const hasAssignedDriver = Boolean(order?.assignedDriverUid);
+  const showDriver =
+    (order?.status === "on_delivery" && hasAssignedDriver) || order?.status === "delivered";
 
   const mapRegion = {
     latitude: (restaurantCoord.latitude + deliveryCoord.latitude) / 2,
@@ -216,7 +218,12 @@ export function SmagTrackOrderNative() {
                     {order.driverName ?? "Awaiting driver"}
                   </Text>
                   <Text style={styles.driverMeta}>
-                    {order.driverVehicle ?? (order.status === "confirmed" || order.status === "preparing" ? "Driver will be assigned soon" : "On the way")}
+                    {order.driverVehicle ??
+                      (order.status === "confirmed" || order.status === "preparing"
+                        ? "Driver will be assigned soon"
+                        : !hasAssignedDriver
+                          ? "Ready — awaiting driver pickup"
+                          : "On the way")}
                   </Text>
                 </View>
               </View>

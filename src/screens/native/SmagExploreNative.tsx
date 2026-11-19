@@ -11,7 +11,7 @@ import {
   TextInput,
   View
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getCurrentUser } from "@/lib/firebase/auth";
 import {
@@ -743,13 +743,18 @@ function DishDetailModal({
 }) {
   const dish = selectedDish?.dish;
   const category = selectedDish?.category;
+  const insets = useSafeAreaInsets();
 
   return (
     <Modal visible={Boolean(selectedDish)} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
       <SafeAreaView style={styles.detailSafe} edges={["top"]}>
         {dish && category ? (
           <View style={styles.detailShell}>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.detailContent}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={[styles.detailContent, { paddingBottom: 170 + insets.bottom }]}
+              nestedScrollEnabled={true}
+            >
               <View style={styles.detailHero}>
                 <AppImage source={{ uri: dish.image }} style={styles.detailImage} />
                 <Pressable
@@ -783,7 +788,7 @@ function DishDetailModal({
                 {groups.map((group) => (
                   <View key={group.key} style={styles.detailGroup}>
                     <Text style={styles.detailGroupTitle}>{group.label}</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled={true}>
                       <View style={styles.optionRow}>
                         {group.options.map((option) => {
                           const selected = selections[group.key] === option.value;
@@ -816,7 +821,7 @@ function DishDetailModal({
               </View>
             </ScrollView>
 
-            <View style={styles.detailFooter}>
+            <View style={[styles.detailFooter, { paddingBottom: Math.max(22, insets.bottom + 12) }]}>
               <View style={styles.qtyPill}>
                 <Pressable
                   style={styles.qtyBtnDetail}
