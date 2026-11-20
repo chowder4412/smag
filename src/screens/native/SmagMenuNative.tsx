@@ -18,12 +18,10 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { AppImage } from "@/components/AppImage";
 import { CartBadgeIcon } from "@/components/CartBadgeIcon";
 import { getCurrentUser } from "@/lib/firebase/auth";
-import { addToCart, subscribeCart } from "@/lib/firebase/firestore";
+import { addToCart, subscribeCart, subscribeMenuItems, type MenuItem } from "@/lib/firebase/firestore";
 import { haptics } from "@/lib/haptics";
 import { enqueueCartMutation } from "@/lib/offlineQueue";
 import {
-  CHEFS_PICKS,
-  SMAG_KITCHEN_CATEGORIES,
   customGroupsForDish,
   formatNaira,
   menuItemIdForDish,
@@ -49,10 +47,29 @@ type SelectedDish = {
   categoryLabel: string;
 };
 
-const ALL_SECTIONS: MenuSection[] = [
-  { label: "Chef's Picks", icon: "restaurant-menu", dishes: CHEFS_PICKS.map((dish) => ({ ...dish, badge: dish.badge ?? "Chef's Pick" })) },
-  ...SMAG_KITCHEN_CATEGORIES
-];
+function getCategoryIcon(label: string): MenuSection["icon"] {
+  const l = label.toLowerCase();
+  if (l.includes("breakfast") || l.includes("morning")) return "wb-sunny";
+  if (l.includes("lunch") || l.includes("rice")) return "lunch-dining";
+  if (l.includes("dinner") || l.includes("soup") || l.includes("swallow")) return "dinner-dining";
+  if (l.includes("dessert") || l.includes("pastr") || l.includes("sweet")) return "cake";
+  return "restaurant-menu";
+}
+
+function toMealDish(item: MenuItem): MealDish {
+  const isPick =
+    item.name.toLowerCase().includes("jollof") ||
+    item.name.toLowerCase().includes("asun") ||
+    item.name.toLowerCase().includes("catfish");
+  return {
+    name: item.name,
+    description: item.description,
+    price: formatNaira(item.price),
+    priceValue: item.price,
+    image: item.imageUrl || hero,
+    badge: isPick ? "Chef's Pick" : undefined
+  };
+}
 
 export function SmagMenuNative() {
   const router = useAppRouter();
@@ -68,6 +85,20 @@ export function SmagMenuNative() {
   const [customSelections, setCustomSelections] = useState<Record<string, string>>({});
   const [quantity, setQuantity] = useState(1);
   const [addingDish, setAddingDish] = useState(false);
+  const [firestoreItems, setFirestoreItems] = useState<MenuItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const unsub = subscribeMenuItems(
+      "smag_kitchen",
+      (items) => {
+        setFirestoreItems(items);
+        setLoading(false);
+      },
+      () => setLoading(false)
+    );
+    return unsub;
+  }, []);
 
   useEffect(() => {
     const user = getCurrentUser();
@@ -77,10 +108,46 @@ export function SmagMenuNative() {
     });
   }, []);
 
+  const sections = useMemo<MenuSection[]>(() => {
+    if (firestoreItems.length === 0) return [];
+
+    const categoryMap = new Map<string, MealDish[]>();
+    for (const item of firestoreItems) {
+      const cat = item.category?.trim() || "Main Menu";
+      if (!categoryMap.has(cat)) categoryMap.set(cat, []);
+      categoryMap.get(cat)!.push(toMealDish(item));
+    }
+
+    const result: MenuSection[] = [];
+    const picks = firestoreItems
+      .filter((i) =>
+        i.name.toLowerCase().includes("jollof") ||
+        i.name.toLowerCase().includes("asun") ||
+        i.name.toLowerCase().includes("catfish")
+      )
+      .map(toMealDish);
+    if (picks.length > 0) {
+      result.push({
+        label: "Chef's Picks",
+        icon: "restaurant-menu",
+        dishes: picks.map((d) => ({ ...d, badge: "Chef's Pick" }))
+      });
+    }
+
+    for (const [label, dishes] of categoryMap.entries()) {
+      result.push({
+        label,
+        icon: getCategoryIcon(label),
+        dishes
+      });
+    }
+    return result;
+  }, [firestoreItems]);
+
   const visibleSections = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return ALL_SECTIONS;
-    return ALL_SECTIONS.map((section) => ({
+    if (!q) return sections;
+    return sections.map((section) => ({
       ...section,
       dishes: section.dishes.filter((dish) =>
         dish.name.toLowerCase().includes(q) ||
@@ -88,7 +155,7 @@ export function SmagMenuNative() {
         section.label.toLowerCase().includes(q)
       )
     })).filter((section) => section.dishes.length > 0);
-  }, [searchQuery]);
+  }, [searchQuery, sections]);
 
   const selectedGroups = useMemo(
     () => selectedDish ? customGroupsForDish(selectedDish.dish, selectedDish.categoryLabel) : [],
@@ -130,8 +197,9 @@ export function SmagMenuNative() {
       return;
     }
 
+    const matched = firestoreItems.find((i) => i.name === selectedDish.dish.name);
     const cartPayload = {
-      menuItemId: menuItemIdForDish(selectedDish.dish.name),
+      menuItemId: matched?.id ?? menuItemIdForDish(selectedDish.dish.name),
       name: selectedDish.dish.name,
       basePrice: selectedBasePrice,
       price: selectedUnitPrice,
@@ -201,24 +269,31 @@ export function SmagMenuNative() {
           ) : null}
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
-          <View style={styles.chipRow}>
-            {ALL_SECTIONS.map((section) => (
-              <Pressable
-                key={section.label}
-                style={styles.chip}
-                onPress={() => scrollToSection(section.label)}
-                accessibilityRole="button"
-                accessibilityLabel={`Jump to ${section.label}`}
-              >
-                <MaterialIcons name={section.icon} size={15} color="#a33800" />
-                <Text style={styles.chipText}>{section.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </ScrollView>
+        {sections.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
+            <View style={styles.chipRow}>
+              {sections.map((section) => (
+                <Pressable
+                  key={section.label}
+                  style={styles.chip}
+                  onPress={() => scrollToSection(section.label)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Jump to ${section.label}`}
+                >
+                  <MaterialIcons name={section.icon} size={15} color="#a33800" />
+                  <Text style={styles.chipText}>{section.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </ScrollView>
+        )}
 
-        {visibleSections.length === 0 ? (
+        {loading && sections.length === 0 ? (
+          <View style={styles.loadingWrap}>
+            <ActivityIndicator size="large" color="#a33800" />
+            <Text style={styles.loadingText}>Loading Smag Kitchen menu...</Text>
+          </View>
+        ) : visibleSections.length === 0 ? (
           <View style={styles.emptyWrap}>
             <MaterialIcons name="search-off" size={48} color="#dd9f7c" />
             <Text style={styles.emptyTitle}>No dishes found</Text>
@@ -503,6 +578,8 @@ const styles = StyleSheet.create({
     width: 38, height: 38, borderRadius: 19,
     backgroundColor: "#a33800", alignItems: "center", justifyContent: "center"
   },
+  loadingWrap: { alignItems: "center", marginTop: 54, paddingHorizontal: 26, gap: 12 },
+  loadingText: { color: "#805032", fontSize: 14, fontWeight: "700" },
   emptyWrap: { alignItems: "center", marginTop: 54, paddingHorizontal: 26 },
   emptyTitle: { color: "#4b240a", fontSize: 20, fontWeight: "900", marginTop: 10 },
   emptySub: { color: "#805032", textAlign: "center", marginTop: 5, lineHeight: 19 },

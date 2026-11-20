@@ -16,7 +16,7 @@ import { subscribePromotions, subscribeMenuItems, type Promotion, type MenuItem 
 import { AppImage } from "@/components/AppImage";
 import { SkeletonBox } from "@/components/SkeletonLoader";
 import { useAppRouter } from "@/lib/useAppRouter";
-import { SMAG_KITCHEN_CATEGORIES, menuItemIdForDish } from "@/lib/smagKitchenMenu";
+import { menuItemIdForDish } from "@/lib/smagKitchenMenu";
 
 const hero1 =
   "https://lh3.googleusercontent.com/aida-public/AB6AXuCXyDQAavvyvj9Zd2hhhENCbz1TGo7v13oPVjuCE8jV6mM2DlinIVZQu73-crFbUBZuvoD7faPZCaqo_V8-A6boLL1ZTyEA6OeObcXPK77kFmVEoMz9jyAQ5GURugEzsOPzIjlPG8HEYc9nCHFB3mqCitYLgj5zpj9vXd_7uhsVa3VKfzyXvVSGnf2z_6MDCWB4DLSmwwMVzI61QuJ9UGhe5cSubPuqSzGkw41Ai45zEqlI9m8JIDXJHHfklvKn_ao1Ts3OJwV0_Lc8";
@@ -38,23 +38,9 @@ export function SmagHomeNative() {
   const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [promosLoading, setPromosLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [smagMenuItems, setSmagMenuItems] = useState<MenuItem[]>([]);
   const [allMenuItems, setAllMenuItems] = useState<MenuItem[]>([]);
   const [searchFocused, setSearchFocused] = useState(false);
-
-  const smagMenuItems = useMemo<MenuItem[]>(() => {
-    return SMAG_KITCHEN_CATEGORIES.flatMap((cat) =>
-      cat.dishes.map((dish) => ({
-        id: `smag_${menuItemIdForDish(dish.name)}`,
-        name: dish.name,
-        description: dish.description,
-        price: dish.priceValue,
-        category: cat.label,
-        imageUrl: dish.image,
-        available: true,
-        restaurantId: "smag_kitchen"
-      }))
-    );
-  }, []);
 
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) return [];
@@ -74,6 +60,9 @@ export function SmagHomeNative() {
     const unsubPromos = subscribePromotions((promos) => {
       if (mounted) { setPromotions(promos); setPromosLoading(false); }
     });
+    const unsubSmag = subscribeMenuItems("smag_kitchen", (items) => {
+      if (mounted) setSmagMenuItems(items);
+    });
     const menuIds = ["lartiste", "luigi", "ocean_garden"];
     const unsubMenus = menuIds.map((id) =>
       subscribeMenuItems(id, (items) => {
@@ -81,7 +70,13 @@ export function SmagHomeNative() {
         setAllMenuItems((prev) => [...prev.filter((i) => i.restaurantId !== id), ...items]);
       })
     );
-    return () => { mounted = false; unsubProfile(); unsubPromos(); unsubMenus.forEach((u) => u()); };
+    return () => {
+      mounted = false;
+      unsubProfile();
+      unsubPromos();
+      unsubSmag();
+      unsubMenus.forEach((u) => u());
+    };
   }, []);
 
   return (

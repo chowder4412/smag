@@ -51,7 +51,7 @@ export type CartItem = {
   customizations?: { label: string; value: string; extraCost: number }[];
 };
 
-export type {
+import type {
   OrderStatus,
   PaymentStatus,
   PaymentMethod,
@@ -62,6 +62,18 @@ export type {
   BusinessPermission,
   AdminRank
 } from "@/types/shared";
+
+export type {
+  OrderStatus,
+  PaymentStatus,
+  PaymentMethod,
+  MenuItemCustomization,
+  OrderItem,
+  Order,
+  BusinessRole,
+  BusinessPermission,
+  AdminRank
+};
 
 export type AppNotification = {
   id: string;

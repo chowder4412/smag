@@ -29,7 +29,6 @@ import { haptics } from "@/lib/haptics";
 import { enqueueCartMutation } from "@/lib/offlineQueue";
 import { useNetworkStatus } from "@/lib/useNetworkStatus";
 import {
-  SMAG_KITCHEN_CATEGORIES,
   customGroupsForDish,
   formatNaira,
   menuItemIdForDish,
@@ -53,8 +52,6 @@ const sweet =
   "https://lh3.googleusercontent.com/aida-public/AB6AXuDY7XzOYIZpjqiFYAsEz-w_uEW4FQGKpWAB8l9-weTdYbBSzD-ZlqmmI22gZCMwpydaaETM6en1jnIax4eZAyBIflGumaRrdN3yUxS57RXv3muNfKQLkO-Udo9ne_FvLtW1cEPsJvKF5dTpauq1Od9Moebs75iZmhiwHRSVzABbw3EXXifgwSM9zLitwhcgVt8yVBdK7rdr_EN_QfgzoDeREdBmoz0IBoCbijaFXiyHF2iJhTmxldmhWIVjLfWLt7PwAOqd7kjD2cuP";
 const vegan =
   "https://lh3.googleusercontent.com/aida-public/AB6AXuB3UUjgYAACTjszSsyoirQV6iGT3BmfNg_fyJ408Crr3u9GSxxNbNqDA0X82NhdmggEVaxm8zfBaZz050_AOhrgppkuAp48YCKCooyaOxs2VjJ2-Xq2L8n8R5Q2cQuCd9eDcHFRBnyjY12DNNF9xM2tBaNQ9ZNaTWUPpW7248-66Su7v4UPX5IdT5uSb34_JSYgxalyuIOi0qaWWE-WxB6lUX8UGeHb1PleKzqJw9T-byIhzMUw67wmyHyBjZ65y8q67dnIhbTcgygs";
-
-const mealCategories = SMAG_KITCHEN_CATEGORIES;
 
 const trendingItems = [
   {
@@ -83,6 +80,7 @@ export function SmagExploreNative() {
   const [activeMealCat, setActiveMealCat] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [otherSearchQuery, setOtherSearchQuery] = useState("");
+  const [smagItems, setSmagItems] = useState<MenuItem[]>([]);
   const [allItems, setAllItems] = useState<MenuItem[]>([]);
   const [externalRestaurants, setExternalRestaurants] = useState<ExternalRestaurant[]>([]);
   const [extLoading, setExtLoading] = useState(false);
@@ -95,6 +93,11 @@ export function SmagExploreNative() {
 
   useEffect(() => {
     void getUserProfile().then((p) => setAvatarUri(p.avatarUri));
+
+    // Subscribe to Smag Kitchen dishes live
+    const unsubSmag = subscribeMenuItems("smag_kitchen", (items) => {
+      setSmagItems(items);
+    });
 
     // Subscribe to Smag external menu items
     const ids = ["lartiste", "luigi", "ocean_garden"];
@@ -118,10 +121,50 @@ export function SmagExploreNative() {
     );
 
     return () => {
+      unsubSmag();
       unsubs.forEach((u) => u());
       unsubExt();
     };
   }, []);
+
+  const mealCategories = useMemo<MealCategory[]>(() => {
+    if (smagItems.length === 0) return [];
+    const catMap = new Map<string, MealDish[]>();
+    for (const item of smagItems) {
+      const cat = item.category?.trim() || "Main";
+      if (!catMap.has(cat)) catMap.set(cat, []);
+      catMap.get(cat)!.push({
+        name: item.name,
+        description: item.description,
+        price: formatNaira(item.price),
+        priceValue: item.price,
+        image: item.imageUrl || poke,
+        badge: undefined
+      });
+    }
+
+    const categoriesList: MealCategory[] = [];
+    for (const [label, dishes] of catMap.entries()) {
+      let icon: MealCategory["icon"] = "wb-sunny";
+      let emoji = "🍽️";
+      const l = label.toLowerCase();
+      if (l.includes("breakfast") || l.includes("morning")) {
+        icon = "wb-sunny";
+        emoji = "☀️";
+      } else if (l.includes("lunch") || l.includes("rice")) {
+        icon = "lunch-dining";
+        emoji = "🍲";
+      } else if (l.includes("dinner") || l.includes("soup") || l.includes("swallow")) {
+        icon = "dinner-dining";
+        emoji = "🌙";
+      } else if (l.includes("dessert") || l.includes("pastr") || l.includes("sweet")) {
+        icon = "cake";
+        emoji = "🍰";
+      }
+      categoriesList.push({ label, emoji, icon, dishes });
+    }
+    return categoriesList;
+  }, [smagItems]);
 
   type SearchDishResult = {
     id: string;
@@ -190,7 +233,7 @@ export function SmagExploreNative() {
     }
 
     return results;
-  }, [searchQuery, allItems]);
+  }, [searchQuery, allItems, mealCategories, externalRestaurants]);
 
   const filteredExternalRestaurants = useMemo(() => {
     if (!otherSearchQuery.trim()) return externalRestaurants;
@@ -593,41 +636,51 @@ export function SmagExploreNative() {
                   </View>
                 </ScrollView>
 
-                {mealCategories[activeMealCat].dishes.map((dish, dishIdx) => (
-                  <Pressable
-                    key={dish.name}
-                    style={styles.foodCard}
-                    onPress={() => openDishDetail(dish, mealCategories[activeMealCat])}
-                    testID={`dish-card-${dishIdx}`}
-                  >
-                    <View style={styles.foodImageWrap}>
-                      <AppImage source={{ uri: dish.image }} style={styles.foodImage} />
-                      <View style={styles.mealBadge}>
-                        <MaterialIcons name={mealCategories[activeMealCat].icon} size={12} color="#a33800" />
-                        <Text style={styles.mealBadgeText}>{mealCategories[activeMealCat].label}</Text>
-                      </View>
-                    </View>
-                    <View style={styles.foodBody}>
-                      <View style={styles.foodTitleRow}>
-                        <Text style={styles.foodTitle}>{dish.name}</Text>
-                        <Text style={styles.foodPrice}>{dish.price}</Text>
-                      </View>
-                      <Text style={styles.foodSub}>{dish.description}</Text>
-                      <View style={styles.foodBottom}>
-                        <Text style={styles.tag}>{mealCategories[activeMealCat].label}</Text>
-                        <Pressable
-                          style={styles.addBtn}
-                          onPress={() => openDishDetail(dish, mealCategories[activeMealCat])}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Customize ${dish.name}`}
-                          testID={`dish-add-btn-${dishIdx}`}
-                        >
-                          <MaterialIcons name="add" size={22} color="#ffefeb" />
-                        </Pressable>
-                      </View>
-                    </View>
-                  </Pressable>
-                ))}
+                {mealCategories.length === 0 ? (
+                  <View style={{ paddingVertical: 40, alignItems: "center", gap: 10 }}>
+                    <ActivityIndicator size="large" color="#FF5C00" />
+                    <Text style={{ color: "#805032", fontSize: 14, fontWeight: "700" }}>Loading Smag Kitchen dishes...</Text>
+                  </View>
+                ) : (
+                  (mealCategories[activeMealCat] ?? mealCategories[0])?.dishes.map((dish, dishIdx) => {
+                    const currentCategory = mealCategories[activeMealCat] ?? mealCategories[0];
+                    return (
+                      <Pressable
+                        key={dish.name}
+                        style={styles.foodCard}
+                        onPress={() => openDishDetail(dish, currentCategory)}
+                        testID={`dish-card-${dishIdx}`}
+                      >
+                        <View style={styles.foodImageWrap}>
+                          <AppImage source={{ uri: dish.image }} style={styles.foodImage} />
+                          <View style={styles.mealBadge}>
+                            <MaterialIcons name={currentCategory.icon} size={12} color="#a33800" />
+                            <Text style={styles.mealBadgeText}>{currentCategory.label}</Text>
+                          </View>
+                        </View>
+                        <View style={styles.foodBody}>
+                          <View style={styles.foodTitleRow}>
+                            <Text style={styles.foodTitle}>{dish.name}</Text>
+                            <Text style={styles.foodPrice}>{dish.price}</Text>
+                          </View>
+                          <Text style={styles.foodSub}>{dish.description}</Text>
+                          <View style={styles.foodBottom}>
+                            <Text style={styles.tag}>{currentCategory.label}</Text>
+                            <Pressable
+                              style={styles.addBtn}
+                              onPress={() => openDishDetail(dish, currentCategory)}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Customize ${dish.name}`}
+                              testID={`dish-add-btn-${dishIdx}`}
+                            >
+                              <MaterialIcons name="add" size={22} color="#ffefeb" />
+                            </Pressable>
+                          </View>
+                        </View>
+                      </Pressable>
+                    );
+                  })
+                )}
 
                 <Text style={styles.trendingTitle}>Trending Now</Text>
                 <Text style={styles.trendingSubtitle}>Curated bites from our top kitchens</Text>

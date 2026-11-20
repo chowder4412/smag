@@ -330,7 +330,11 @@ service cloud.firestore {
 
     match /menu_items/{itemId} {
       allow read: if isSignedIn();
-      allow write: if false;
+      allow create, update, delete: if isSignedIn() && (
+        hasAdminProfile()
+        || isKitchenOwner()
+        || hasEmployeePermission("business_menu")
+      );
     }
 
     match /promotions/{promoId} {
@@ -440,18 +444,21 @@ service cloud.firestore {
           isKitchenOwner()
           && request.resource.data.restaurantId is string
           && ownsRestaurant(request.resource.data.restaurantId)
-        );
+        )
+        || hasEmployeePermission("business_menu");
       allow update: if hasAdminProfile()
         || (
           isKitchenOwner()
           && resource.data.restaurantId == request.resource.data.restaurantId
           && ownsRestaurant(resource.data.restaurantId)
-        );
+        )
+        || hasEmployeePermission("business_menu");
       allow delete: if hasAdminProfile()
         || (
           isKitchenOwner()
           && ownsRestaurant(resource.data.restaurantId)
-        );
+        )
+        || hasEmployeePermission("business_menu");
     }
 
     match /promo_codes/{promoId} {

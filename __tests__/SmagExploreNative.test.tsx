@@ -45,6 +45,36 @@ const sampleExternalRestaurants = [
   }
 ];
 
+const sampleSmagItems = [
+  {
+    id: "smag-item-1",
+    name: "Akara & Ogi",
+    description: "Golden bean fritters served with hot fermented maize pudding",
+    price: 3500,
+    imageUrl: "https://example.com/akara.jpg",
+    category: "Breakfast",
+    restaurantId: "smag_kitchen"
+  },
+  {
+    id: "smag-item-2",
+    name: "Jollof Rice",
+    description: "Smoky party jollof with fried plantain",
+    price: 5500,
+    imageUrl: "https://example.com/jollof.jpg",
+    category: "Lunch",
+    restaurantId: "smag_kitchen"
+  },
+  {
+    id: "smag-item-3",
+    name: "Asun (Peppered Goat)",
+    description: "Spicy roasted goat meat with habanero and onions",
+    price: 7500,
+    imageUrl: "https://example.com/asun.jpg",
+    category: "Dinner",
+    restaurantId: "smag_kitchen"
+  }
+];
+
 const sampleMenuItems = [
   {
     id: "menu-ext-1",
@@ -60,8 +90,10 @@ const sampleMenuItems = [
 
 jest.mock("@/lib/firebase/firestore", () => ({
   addToCart: (...args: unknown[]) => mockAddToCart(...args),
-  subscribeMenuItems: (_restaurantId: string, cb: (items: unknown[]) => void) => {
-    if (typeof cb === "function") cb(sampleMenuItems);
+  subscribeMenuItems: (restaurantId: string, cb: (items: unknown[]) => void) => {
+    if (typeof cb === "function") {
+      cb(restaurantId === "smag_kitchen" ? sampleSmagItems : sampleMenuItems);
+    }
     return () => {};
   },
   subscribeExternalRestaurants: (cb: (restaurants: unknown[]) => void) => {

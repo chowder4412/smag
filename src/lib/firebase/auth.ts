@@ -4,6 +4,7 @@ import {
   createUserWithEmailAndPassword,
   EmailAuthProvider,
   getAuth,
+  // @ts-ignore
   getReactNativePersistence,
   GoogleAuthProvider,
   initializeAuth,

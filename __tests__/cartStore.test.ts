@@ -71,8 +71,9 @@ describe("cartStore", () => {
     mockCartSnapshot(sampleItems);
 
     expect(latestState).not.toBeNull();
-    expect(latestState?.itemCount).toBe(3);
-    expect(latestState?.subtotal).toBe(34500);
+    if (!latestState) throw new Error("latestState is null");
+    expect((latestState as any).itemCount).toBe(3);
+    expect((latestState as any).subtotal).toBe(34500);
 
     unsub();
   });
