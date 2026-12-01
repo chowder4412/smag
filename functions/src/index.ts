@@ -1064,8 +1064,29 @@ export const approveDriverApplication = onCall(async (request) => {
   if (!appSnap.exists) throw new HttpsError("not-found", "Application not found.");
 
   const application = appSnap.data() as {
-    email: string; name: string; phone: string;
-    vehicleType: string; vehiclePlate: string; status: string;
+    email: string;
+    name: string;
+    phone: string;
+    vehicleType: string;
+    vehiclePlate?: string;
+    status: string;
+    vehicleMakeModel?: string;
+    licenseNumber?: string;
+    driverLicenseNumber?: string;
+    nin?: string;
+    residentialAddress?: string;
+    stateOfResidence?: string;
+    emergencyContactName?: string;
+    emergencyContactPhone?: string;
+    bankName?: string;
+    accountNumber?: string;
+    accountName?: string;
+    passportPhotoDocUrl?: string;
+    driverLicenseDocUrl?: string;
+    ninSlipDocUrl?: string;
+    vehicleRegDocUrl?: string;
+    guarantorAttestationDocUrl?: string;
+    documents?: Record<string, string>;
   };
   if (application.status !== "pending") throw new HttpsError("failed-precondition", "Only pending applications can be approved.");
 
@@ -1110,10 +1131,30 @@ export const approveDriverApplication = onCall(async (request) => {
     phone: application.phone,
     roleId: driverRoleId,
     status: "active",
-    vehicleType: application.vehicleType,
-    vehiclePlate: application.vehiclePlate,
+    vehicleType: application.vehicleType ?? "",
+    vehiclePlate: application.vehiclePlate ?? "",
+    vehicleMakeModel: application.vehicleMakeModel ?? "",
+    licenseNumber: application.licenseNumber || application.driverLicenseNumber || "",
+    nin: application.nin ?? "",
+    residentialAddress: application.residentialAddress ?? "",
+    stateOfResidence: application.stateOfResidence ?? "",
+    emergencyContactName: application.emergencyContactName ?? "",
+    emergencyContactPhone: application.emergencyContactPhone ?? "",
+    bankName: application.bankName ?? "",
+    accountNumber: application.accountNumber ?? "",
+    accountName: application.accountName ?? "",
+    avatarUrl: application.passportPhotoDocUrl || application.documents?.passportPhotoUrl || "",
+    driverLicenseDocUrl: application.driverLicenseDocUrl || application.documents?.driverLicenseUrl || "",
+    ninSlipDocUrl: application.ninSlipDocUrl || application.documents?.ninSlipUrl || "",
+    vehicleRegDocUrl: application.vehicleRegDocUrl || application.documents?.vehicleRegUrl || "",
+    passportPhotoDocUrl: application.passportPhotoDocUrl || application.documents?.passportPhotoUrl || "",
+    guarantorAttestationDocUrl: application.guarantorAttestationDocUrl || application.documents?.guarantorAttestationUrl || "",
+    isOnline: false,
+    totalDeliveries: 0,
+    totalEarnings: 0,
+    rating: 5.0,
     inviteSentAt: new Date().toISOString()
-  });
+  }, { merge: true });
 
   // Update application
   await appRef.update({ status: "approved", uid, approvedAtIso: new Date().toISOString() });
@@ -1286,6 +1327,25 @@ export const approveKitchenApplication = onCall(async (request) => {
     cuisine: string;
     address: string;
     status: string;
+    cityLga?: string;
+    state?: string;
+    landmark?: string;
+    description?: string;
+    operatingHours?: string;
+    openingHours?: string;
+    prepTimeMinutes?: string;
+    cacType?: string;
+    cacNumber?: string;
+    tin?: string;
+    foodSafetyCertNumber?: string;
+    settlementBank?: string;
+    settlementAccountNumber?: string;
+    settlementAccountName?: string;
+    storefrontPhotoDocUrl?: string;
+    ownerNin?: string;
+    phone?: string;
+    ownerPhone?: string;
+    documents?: Record<string, string>;
   };
 
   if (application.status !== "pending") {
@@ -1308,22 +1368,37 @@ export const approveKitchenApplication = onCall(async (request) => {
   // Create external_restaurant document
   const restaurantRef = db.collection("external_restaurants").doc();
   await restaurantRef.set({
+    id: restaurantRef.id,
     name: application.businessName,
     cuisine: application.cuisine,
     address: application.address,
-    imageUrl: "",
-    rating: 0,
+    cityLga: application.cityLga ?? "",
+    state: application.state ?? "Lagos",
+    landmark: application.landmark ?? "",
+    description: application.description ?? "",
+    openingHours: application.operatingHours || application.openingHours || "Mon - Sat: 8:00 AM - 10:00 PM",
+    prepTimeMinutes: application.prepTimeMinutes || "25-35 mins",
+    cacType: application.cacType ?? "",
+    cacNumber: application.cacNumber ?? "",
+    tin: application.tin ?? "",
+    foodSafetyCertNumber: application.foodSafetyCertNumber ?? "",
+    settlementBank: application.settlementBank ?? "",
+    settlementAccountNumber: application.settlementAccountNumber ?? "",
+    settlementAccountName: application.settlementAccountName ?? "",
+    imageUrl: application.storefrontPhotoDocUrl || application.documents?.storefrontPhotoUrl || "",
+    rating: 5.0,
     reviewCount: 0,
-    deliveryMinutes: "30-45",
+    deliveryMinutes: application.prepTimeMinutes || "30-45",
     deliveryFee: 500,
     minimumOrder: 2000,
-    isOpen: false,
+    isOpen: true,
     latitude: 0,
     longitude: 0,
-    tags: [],
+    tags: [application.cuisine.toLowerCase()].filter(Boolean),
     status: "approved",
     ownerEmail: application.email,
     ownerUid,
+    ownerName: application.ownerName,
     approvedAtIso: new Date().toISOString()
   });
 
@@ -1332,10 +1407,12 @@ export const approveKitchenApplication = onCall(async (request) => {
     uid: ownerUid,
     email: application.email,
     name: application.ownerName,
+    ownerNin: application.ownerNin ?? "",
+    phone: application.phone || application.ownerPhone || "",
     restaurantId: restaurantRef.id,
     restaurantName: application.businessName,
     role: "kitchen_owner"
-  });
+  }, { merge: true });
 
   // Update application status
   await appRef.update({

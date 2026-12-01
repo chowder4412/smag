@@ -468,22 +468,23 @@ service cloud.firestore {
 
     match /kitchen_applications/{appId} {
       allow create: if request.resource.data.email is string
-        && request.resource.data.businessName is string
         && request.resource.data.status == "pending";
-      allow read: if hasAdminProfile();
-      allow update, delete: if false;
+      allow read: if hasAdminProfile()
+        || (isSignedIn() && (request.auth.uid == appId || resource.data.email == request.auth.token.email || resource.data.uid == request.auth.uid));
+      allow update, delete: if hasAdminProfile();
     }
 
     match /kitchen_owners/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || hasAdminProfile());
-      allow update: if isSignedIn()
+      allow update: if (isSignedIn()
         && request.auth.uid == uid
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.email == resource.data.email
         && request.resource.data.restaurantId == resource.data.restaurantId
         && request.resource.data.restaurantName == resource.data.restaurantName
-        && request.resource.data.role == resource.data.role;
-      allow create, delete: if false;
+        && request.resource.data.role == resource.data.role)
+        || hasAdminProfile();
+      allow create, delete: if hasAdminProfile();
     }
 
     match /mail/{docId} {
@@ -538,10 +539,10 @@ service cloud.firestore {
 
     match /driver_applications/{appId} {
       allow create: if request.resource.data.email is string
-        && request.resource.data.name is string
         && request.resource.data.status == "pending";
-      allow read: if hasAdminProfile();
-      allow update, delete: if false;
+      allow read: if hasAdminProfile()
+        || (isSignedIn() && (request.auth.uid == appId || resource.data.email == request.auth.token.email || resource.data.uid == request.auth.uid));
+      allow update, delete: if hasAdminProfile();
     }
 
     match /favorites/{favId} {

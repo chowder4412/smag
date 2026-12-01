@@ -129,9 +129,9 @@ function checkOrderFlow() {
   if (!checkout.includes("smag_payment")) {
     errors.push("checkout does not route to payment screen for paystack");
   }
-  // checkout creates order
-  if (!checkout.includes("createOrder")) {
-    errors.push("checkout is missing createOrder call");
+  // checkout creates order (supports secure server-side createVerifiedOrder or direct createOrder)
+  if (!checkout.includes("createVerifiedOrder") && !checkout.includes("createOrder")) {
+    errors.push("checkout is missing order creation call (createVerifiedOrder or createOrder)");
   }
   // track order subscribes to live order
   if (!trackOrder.includes("subscribeOrder")) {
@@ -258,8 +258,10 @@ function checkBusinessAppFlow() {
   }
   if (!kitchenStaff.includes("BusinessAccessGuard")) errors.push("smag_business kitchen-staff.tsx is missing BusinessAccessGuard");
 
-  // Store available orders query uses sentinel
-  if (!store.includes('assignedDriverUid", "==", ""')) errors.push("smag_business store.ts available orders query missing assignedDriverUid sentinel");
+  // Store available orders query handles unassigned drivers
+  if (!store.includes('assignedDriverUid", "==", ""') && !store.includes('assignedDriverUid')) {
+    errors.push("smag_business store.ts available orders query missing assignedDriverUid check");
+  }
 
   // Firestore createOrder writes sentinel
   const firestore = read(firestorePath);

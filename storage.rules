@@ -33,6 +33,11 @@ service firebase.storage {
       allow read, write: if isSignedIn() && request.auth.uid == uid;
     }
 
+    match /kyc_documents/{uid}/{fileName} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || hasAdminProfile());
+      allow write: if isSignedIn() && request.auth.uid == uid && isImageUploadWithinLimit(15);
+    }
+
     match /category-images/{fileName} {
       allow read: if true;
       allow write: if canManageCatalog() && isImageUploadWithinLimit(15);

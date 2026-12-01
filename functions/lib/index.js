@@ -799,7 +799,7 @@ exports.checkAppVersion = (0, https_1.onCall)(async (request) => {
 });
 // ─── Approve Driver Application ──────────────────────────────────────────────
 exports.approveDriverApplication = (0, https_1.onCall)(async (request) => {
-    var _a;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t;
     if (!((_a = request.auth) === null || _a === void 0 ? void 0 : _a.uid))
         throw new https_1.HttpsError("unauthenticated", "Must be signed in.");
     await assertAdminOrSubAdmin(request.auth.uid);
@@ -819,7 +819,7 @@ exports.approveDriverApplication = (0, https_1.onCall)(async (request) => {
         const existing = await admin.auth().getUserByEmail(application.email);
         uid = existing.uid;
     }
-    catch (_b) {
+    catch (_u) {
         const created = await admin.auth().createUser({ email: application.email, displayName: application.name });
         uid = created.uid;
     }
@@ -854,10 +854,30 @@ exports.approveDriverApplication = (0, https_1.onCall)(async (request) => {
         phone: application.phone,
         roleId: driverRoleId,
         status: "active",
-        vehicleType: application.vehicleType,
-        vehiclePlate: application.vehiclePlate,
+        vehicleType: (_b = application.vehicleType) !== null && _b !== void 0 ? _b : "",
+        vehiclePlate: (_c = application.vehiclePlate) !== null && _c !== void 0 ? _c : "",
+        vehicleMakeModel: (_d = application.vehicleMakeModel) !== null && _d !== void 0 ? _d : "",
+        licenseNumber: application.licenseNumber || application.driverLicenseNumber || "",
+        nin: (_e = application.nin) !== null && _e !== void 0 ? _e : "",
+        residentialAddress: (_f = application.residentialAddress) !== null && _f !== void 0 ? _f : "",
+        stateOfResidence: (_g = application.stateOfResidence) !== null && _g !== void 0 ? _g : "",
+        emergencyContactName: (_h = application.emergencyContactName) !== null && _h !== void 0 ? _h : "",
+        emergencyContactPhone: (_j = application.emergencyContactPhone) !== null && _j !== void 0 ? _j : "",
+        bankName: (_k = application.bankName) !== null && _k !== void 0 ? _k : "",
+        accountNumber: (_l = application.accountNumber) !== null && _l !== void 0 ? _l : "",
+        accountName: (_m = application.accountName) !== null && _m !== void 0 ? _m : "",
+        avatarUrl: application.passportPhotoDocUrl || ((_o = application.documents) === null || _o === void 0 ? void 0 : _o.passportPhotoUrl) || "",
+        driverLicenseDocUrl: application.driverLicenseDocUrl || ((_p = application.documents) === null || _p === void 0 ? void 0 : _p.driverLicenseUrl) || "",
+        ninSlipDocUrl: application.ninSlipDocUrl || ((_q = application.documents) === null || _q === void 0 ? void 0 : _q.ninSlipUrl) || "",
+        vehicleRegDocUrl: application.vehicleRegDocUrl || ((_r = application.documents) === null || _r === void 0 ? void 0 : _r.vehicleRegUrl) || "",
+        passportPhotoDocUrl: application.passportPhotoDocUrl || ((_s = application.documents) === null || _s === void 0 ? void 0 : _s.passportPhotoUrl) || "",
+        guarantorAttestationDocUrl: application.guarantorAttestationDocUrl || ((_t = application.documents) === null || _t === void 0 ? void 0 : _t.guarantorAttestationUrl) || "",
+        isOnline: false,
+        totalDeliveries: 0,
+        totalEarnings: 0,
+        rating: 5.0,
         inviteSentAt: new Date().toISOString()
-    });
+    }, { merge: true });
     // Update application
     await appRef.update({ status: "approved", uid, approvedAtIso: new Date().toISOString() });
     // Send setup email
@@ -987,7 +1007,7 @@ exports.sendEmployeeInvite = (0, https_1.onCall)(async (request) => {
 // Approves a pending kitchen, creates their Firebase Auth account,
 // sends them a password setup link, and marks them as approved.
 exports.approveKitchenApplication = (0, https_1.onCall)(async (request) => {
-    var _a;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p;
     if (!((_a = request.auth) === null || _a === void 0 ? void 0 : _a.uid))
         throw new https_1.HttpsError("unauthenticated", "Must be signed in.");
     await assertAdminOrSubAdmin(request.auth.uid);
@@ -1008,7 +1028,7 @@ exports.approveKitchenApplication = (0, https_1.onCall)(async (request) => {
         const existing = await admin.auth().getUserByEmail(application.email);
         ownerUid = existing.uid;
     }
-    catch (_b) {
+    catch (_q) {
         const created = await admin.auth().createUser({
             email: application.email,
             displayName: application.ownerName
@@ -1018,22 +1038,37 @@ exports.approveKitchenApplication = (0, https_1.onCall)(async (request) => {
     // Create external_restaurant document
     const restaurantRef = db.collection("external_restaurants").doc();
     await restaurantRef.set({
+        id: restaurantRef.id,
         name: application.businessName,
         cuisine: application.cuisine,
         address: application.address,
-        imageUrl: "",
-        rating: 0,
+        cityLga: (_b = application.cityLga) !== null && _b !== void 0 ? _b : "",
+        state: (_c = application.state) !== null && _c !== void 0 ? _c : "Lagos",
+        landmark: (_d = application.landmark) !== null && _d !== void 0 ? _d : "",
+        description: (_e = application.description) !== null && _e !== void 0 ? _e : "",
+        openingHours: application.operatingHours || application.openingHours || "Mon - Sat: 8:00 AM - 10:00 PM",
+        prepTimeMinutes: application.prepTimeMinutes || "25-35 mins",
+        cacType: (_f = application.cacType) !== null && _f !== void 0 ? _f : "",
+        cacNumber: (_g = application.cacNumber) !== null && _g !== void 0 ? _g : "",
+        tin: (_h = application.tin) !== null && _h !== void 0 ? _h : "",
+        foodSafetyCertNumber: (_j = application.foodSafetyCertNumber) !== null && _j !== void 0 ? _j : "",
+        settlementBank: (_k = application.settlementBank) !== null && _k !== void 0 ? _k : "",
+        settlementAccountNumber: (_l = application.settlementAccountNumber) !== null && _l !== void 0 ? _l : "",
+        settlementAccountName: (_m = application.settlementAccountName) !== null && _m !== void 0 ? _m : "",
+        imageUrl: application.storefrontPhotoDocUrl || ((_o = application.documents) === null || _o === void 0 ? void 0 : _o.storefrontPhotoUrl) || "",
+        rating: 5.0,
         reviewCount: 0,
-        deliveryMinutes: "30-45",
+        deliveryMinutes: application.prepTimeMinutes || "30-45",
         deliveryFee: 500,
         minimumOrder: 2000,
-        isOpen: false,
+        isOpen: true,
         latitude: 0,
         longitude: 0,
-        tags: [],
+        tags: [application.cuisine.toLowerCase()].filter(Boolean),
         status: "approved",
         ownerEmail: application.email,
         ownerUid,
+        ownerName: application.ownerName,
         approvedAtIso: new Date().toISOString()
     });
     // Store kitchen owner profile
@@ -1041,10 +1076,12 @@ exports.approveKitchenApplication = (0, https_1.onCall)(async (request) => {
         uid: ownerUid,
         email: application.email,
         name: application.ownerName,
+        ownerNin: (_p = application.ownerNin) !== null && _p !== void 0 ? _p : "",
+        phone: application.phone || application.ownerPhone || "",
         restaurantId: restaurantRef.id,
         restaurantName: application.businessName,
         role: "kitchen_owner"
-    });
+    }, { merge: true });
     // Update application status
     await appRef.update({
         status: "approved",
